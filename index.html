@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>To‑Do · Mood · Diary — Vanilla JS</title>
+  <style>
+    :root{
+      --bg: #8c99c5;
+      --card: #99a0c1;
+      --muted:#717a9e;
+      --text:#eaf0ff;
+      --brand:#7c8cff;
+      --brand-2:#3cd2c6;
+      --danger:#ff6b6b;
+      --ok:#34d399;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+      --radius: 16px;
+    }
+    @media (prefers-color-scheme: light){
+      :root{--bg:#f7f8fe;--card:#ffffff;--text:#121429;--muted:#6b7280;--shadow:0 6px 20px rgba(0,0,0,.08)}
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font: 16px/1.45 system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+      background: radial-gradient(1200px 800px at 10% -10%, rgba(124,140,255,.15), transparent 60%),
+                  radial-gradient(1000px 700px at 110% 10%, rgba(60,210,198,.12), transparent 60%), var(--bg);
+      color:var(--text);
+    }
+    .app{max-width:1100px;margin:32px auto;padding:0 16px}
+    header{
+      display:flex;align-items:center;justify-content:space-between;margin-bottom:20px
+    }
+    h1{font-size: clamp(24px, 3vw, 34px); margin:0}
+    .tabs{display:flex;gap:8px;flex-wrap:wrap}
+    .tab-btn{border:1px solid rgba(124,140,255,.25);background:linear-gradient(0deg, rgba(255,255,255,.02), rgba(255,255,255,.08));
+      color:var(--text);padding:10px 14px;border-radius:12px;cursor:pointer;transition:.2s; backdrop-filter: blur(8px)}
+    .tab-btn.active{background:linear-gradient(0deg, rgba(124,140,255,.25), rgba(124,140,255,.35)); border-color:transparent}
+    .container{display:grid;grid-template-columns:1.1fr .9fr;gap:18px}
+    @media (max-width: 960px){.container{grid-template-columns:1fr}}
+    .card{background:var(--card); border: 1px solid rgba(255,255,255,.06); border-radius:var(--radius); box-shadow:var(--shadow); padding:16px}
+    .card h2{margin:4px 0 12px;font-size:20px}
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    input[type="text"], input[type="date"], select, textarea, input[type="search"]{
+      width:100%; background:#0f1530; color:var(--text); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:10px 12px; outline:none
+    }
+    @media (prefers-color-scheme: light){
+      input, select, textarea{ background:#f4f6ff; border-color:#e6e8f5; color:#111}
+    }
+    textarea{min-height:110px; resize:vertical}
+    .btn{appearance:none;border:none;border-radius:12px;padding:10px 14px;cursor:pointer;transition:.2s; font-weight:600}
+    .btn.primary{background: linear-gradient(90deg, var(--brand), var(--brand-2)); color:white}
+    .btn.ghost{background:transparent;color:var(--muted);border:1px solid rgba(255,255,255,.15)}
+    .btn.danger{background: var(--danger); color:white}
+    .btn:hover{transform:translateY(-1px); filter:brightness(1.05)}
+    .btn:active{transform:translateY(0)}
+    .section{display:none}
+    .section.active{display:block}
+
+    /* To‑Do */
+    .task-form{display:grid;grid-template-columns: 1.4fr 1fr 1fr auto; gap:10px; align-items:center}
+    @media (max-width: 720px){.task-form{grid-template-columns:1fr 1fr}}
+    .task-list{display:flex; flex-direction:column; gap:10px}
+    .task{display:grid; grid-template-columns: auto 1fr auto; gap:10px; align-items:center; background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.06); padding:10px 12px; border-radius:12px}
+    .task .title{font-weight:600}
+    .task small{color:var(--muted)}
+    .chip{font-size:12px; padding:3px 8px; background:rgba(124,140,255,.18); border:1px solid rgba(124,140,255,.35); color:#dfe4ff; border-radius:999px; margin-left:8px}
+    .filters{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+
+    /* Mood */
+    .mood-picker{display:flex; gap:10px; flex-wrap:wrap}
+    .mood-btn{font-size:28px; line-height:1; padding:8px; border-radius:12px; border:1px solid rgba(255,255,255,.15); cursor:pointer; background:rgba(255,255,255,.04)}
+    .mood-btn.active{outline:2px solid var(--brand)}
+    .history{display:flex; flex-direction:column; gap:10px}
+    .history .item{display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,.08)}
+
+    /* Diary */
+    .entry{padding:12px; border:1px solid rgba(255,255,255,.08); border-radius:12px; background:rgba(255,255,255,.03)}
+    .entry h4{margin:0 0 6px}
+    .entry .meta{color:var(--muted); font-size:12px}
+
+    /* Badges */
+    .kpi{display:grid; grid-template-columns: repeat(4, 1fr); gap:12px}
+    @media (max-width: 720px){.kpi{grid-template-columns: repeat(2, 1fr)}}
+    .kpi .card{display:flex; flex-direction:column; gap:6px}
+    .kpi .num{font-size:22px; font-weight:800}
+
+    .right-col .card{height:100%}
+    .spacer{height:8px}
+
+    .muted{color:var(--muted)}
+    .hidden{display:none !important}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>🗒️ To‑Do · 🙂 Mood · 📓 Diary</h1>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="todo">To‑Do</button>
+        <button class="tab-btn" data-tab="mood">Mood</button>
+        <button class="tab-btn" data-tab="diary">Diary</button>
+        <button class="tab-btn" data-tab="overview">Overview</button>
+      </div>
+    </header>
+
+    <div class="container">
+      <div class="left-col">
+        <!-- Sections -->
+        <section id="todo" class="section active">
+          <div class="card">
+            <h2>Add Task</h2>
+            <form id="taskForm" class="task-form">
+              <input type="text" id="taskTitle" placeholder="Task title" required />
+              <input type="date" id="taskDue" />
+              <select id="taskPriority">
+                <option value="normal">Priority: Normal</option>
+                <option value="low">Priority: Low</option>
+                <option value="high">Priority: High</option>
+              </select>
+              <button class="btn primary" type="submit">Add</button>
+              <textarea id="taskNotes" placeholder="Notes (optional)" style="grid-column:1/-1"></textarea>
+            </form>
+          </div>
+
+          <div class="spacer"></div>
+
+          <div class="card">
+            <div class="row" style="justify-content:space-between; align-items:end; margin-bottom:10px">
+              <h2 style="margin:0">Tasks</h2>
+              <div class="filters">
+                <select id="filterStatus">
+                  <option value="all">All</option>
+                  <option value="active">Active</option>
+                  <option value="completed">Completed</option>
+                </select>
+                <select id="sortBy">
+                  <option value="created">Sort: Created</option>
+                  <option value="due">Sort: Due</option>
+                  <option value="priority">Sort: Priority</option>
+                </select>
+                <input type="search" id="searchTask" placeholder="Search tasks" />
+              </div>
+            </div>
+            <div id="taskList" class="task-list"></div>
+          </div>
+        </section>
+
+        <section id="mood" class="section">
+          <div class="card">
+            <h2>Track Your Mood</h2>
+            <div class="row">
+              <input type="date" id="moodDate" />
+              <div class="muted">(defaults to today)</div>
+            </div>
+            <div class="spacer"></div>
+            <div class="mood-picker" id="moodPicker"></div>
+            <div class="spacer"></div>
+            <textarea id="moodNotes" placeholder="What's contributing to this mood? (optional)"></textarea>
+            <div class="spacer"></div>
+            <button class="btn primary" id="saveMood">Save mood</button>
+          </div>
+
+          <div class="spacer"></div>
+
+          <div class="card">
+            <h2>History</h2>
+            <div id="moodHistory" class="history"></div>
+          </div>
+        </section>
+
+        <section id="diary" class="section">
+          <div class="card">
+            <h2>New Entry</h2>
+            <div class="row">
+              <input type="date" id="entryDate" />
+              <input type="text" id="entryTitle" placeholder="Title" />
+            </div>
+            <div class="spacer"></div>
+            <textarea id="entryBody" placeholder="Write your thoughts..."></textarea>
+            <div class="spacer"></div>
+            <div class="row">
+              <button class="btn primary" id="saveEntry">Save entry</button>
+              <button class="btn ghost" id="exportAll">Export data</button>
+              <label class="btn ghost" for="importFile">Import data</label>
+              <input id="importFile" type="file" accept="application/json" class="hidden" />
+            </div>
+          </div>
+
+          <div class="spacer"></div>
+
+          <div class="card">
+            <div class="row" style="justify-content:space-between; align-items:end; margin-bottom:10px">
+              <h2 style="margin:0">Entries</h2>
+              <input type="search" id="searchDiary" placeholder="Search entries" />
+            </div>
+            <div id="entryList" class="history"></div>
+          </div>
+        </section>
+
+        <section id="overview" class="section">
+          <div class="kpi">
+            <div class="card"><div class="muted">Today</div><div id="kpiToday" class="num">–</div></div>
+            <div class="card"><div class="muted">Active tasks</div><div id="kpiActive" class="num">–</div></div>
+            <div class="card"><div class="muted">Completed</div><div id="kpiDone" class="num">–</div></div>
+            <div class="card"><div class="muted">Mood (avg 7 days)</div><div id="kpiMood" class="num">–</div></div>
+          </div>
+
+          <div class="spacer"></div>
+
+          <div class="card">
+            <h2>Recent Activity</h2>
+            <ul id="recentActivity" style="margin:0; padding-left:18px"></ul>
+          </div>
+        </section>
+      </div>
+
+      <div class="right-col">
+        <div class="card">
+          <h2>Tips & Shortcuts</h2>
+          <ul style="margin:0; padding-left:18px; line-height:1.6">
+            <li>Press <b>Enter</b> to quickly add a task.</li>
+            <li>Click a task title to <b>edit</b>. Click ✓ to complete, 🗑 to delete.</li>
+            <li>Mood scores range from 1 (😞) to 5 (🤩). One mood per date.</li>
+            <li>Diary autosaves to your browser via <b>localStorage</b>.</li>
+            <li>Use <b>Export/Import</b> to move data between browsers.</li>
+          </ul>
+          <div class="spacer"></div>
+          <div class="row">
+            <button id="toggleTheme" class="btn ghost">Toggle theme</button>
+            <button id="clearAll" class="btn danger" title="This clears ALL data">Reset all</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---- Utilities & Storage ----
+    const $ = (sel, ctx=document) => ctx.querySelector(sel);
+    const $$ = (sel, ctx=document) => Array.from(ctx.querySelectorAll(sel));
+    const todayStr = () => new Date().toISOString().slice(0,10);
+
+    const store = {
+      read(){
+        try{ return JSON.parse(localStorage.getItem('tmd_data')) || {tasks:[], moods:[], entries:[], theme:null, activity:[]} }catch{ return {tasks:[], moods:[], entries:[], theme:null, activity:[]} }
+      },
+      write(data){ localStorage.setItem('tmd_data', JSON.stringify(data)); },
+      patch(p){ const d = store.read(); Object.assign(d, p); store.write(d); return d; }
+    };
+
+    function logActivity(text){
+      const d = store.read();
+      d.activity.unshift({ id: crypto.randomUUID(), text, ts: Date.now() });
+      d.activity = d.activity.slice(0, 30);
+      store.write(d); renderOverview();
+    }
+
+    // ---- Tabs ----
+    $$('.tab-btn').forEach(b=>b.onclick=()=>{
+      $$('.tab-btn').forEach(x=>x.classList.remove('active'));
+      b.classList.add('active');
+      $$('.section').forEach(s=>s.classList.remove('active'));
+      $('#'+b.dataset.tab).classList.add('active');
+      if(b.dataset.tab==='overview') renderOverview();
+    });
+
+    // ---- Theme ----
+    $('#toggleTheme').onclick=()=>{
+      const d = store.read();
+      const isDark = document.documentElement.classList.toggle('force-light');
+      d.theme = isDark ? 'light' : 'dark';
+      store.write(d);
+    };
+    (function initTheme(){
+      const d = store.read();
+      if(d.theme==='light') document.documentElement.classList.add('force-light');
+    })();
+
+    // ---- To‑Do Logic ----
+    const taskForm = $('#taskForm');
+    const taskList = $('#taskList');
+
+    taskForm.addEventListener('submit', e => {
+      e.preventDefault();
+      const title = $('#taskTitle').value.trim();
+      if(!title) return;
+      const due = $('#taskDue').value || null;
+      const priority = $('#taskPriority').value;
+      const notes = $('#taskNotes').value.trim();
+      const d = store.read();
+      d.tasks.unshift({ id: crypto.randomUUID(), title, due, priority, notes, done:false, created: Date.now() });
+      store.write(d);
+      taskForm.reset();
+      renderTasks();
+      logActivity(`Added task: “${title}”`);
+    });
+
+    function renderTasks(){
+      const d = store.read();
+      const q = $('#searchTask').value.toLowerCase();
+      const status = $('#filterStatus').value;
+      const sortBy = $('#sortBy').value;
+      let arr = d.tasks.filter(t => t.title.toLowerCase().includes(q) || (t.notes||'').toLowerCase().includes(q));
+      if(status==='active') arr = arr.filter(t=>!t.done);
+      if(status==='completed') arr = arr.filter(t=>t.done);
+      const priRank = {high:0, normal:1, low:2};
+      arr.sort((a,b)=>{
+        if(sortBy==='created') return b.created - a.created;
+        if(sortBy==='due') return (a.due||'9999-99-99').localeCompare(b.due||'9999-99-99');
+        if(sortBy==='priority') return priRank[a.priority]-priRank[b.priority];
+        return 0;
+      });
+
+      taskList.innerHTML = '';
+      arr.forEach(t => {
+        const el = document.createElement('div');
+        el.className = 'task';
+        el.innerHTML = `
+          <input type="checkbox" ${t.done? 'checked':''} aria-label="complete" />
+          <div>
+            <div class="title" contenteditable="true" spellcheck="false">${escapeHtml(t.title)}</div>
+            <small>
+              ${t.due? `Due ${t.due}`: 'No due date'}
+              <span class="chip">${t.priority}</span>
+              ${t.notes? `<span class="muted">• ${escapeHtml(t.notes)}</span>`:''}
+            </small>
+          </div>
+          <div class="row">
+            <button class="btn ghost" title="Edit notes" data-act="edit">✏️</button>
+            <button class="btn ghost" title="Duplicate" data-act="dup">⧉</button>
+            <button class="btn danger" title="Delete" data-act="del">🗑</button>
+          </div>`;
+
+        const [chk, titleEl, btns] = [el.children[0], el.querySelector('.title'), el.querySelectorAll('button')];
+        chk.onchange = () => { t.done = chk.checked; store.write(d); renderTasks(); logActivity(`${t.done?'Completed':'Reopened'} task: “${t.title}”`)};
+        titleEl.oninput = () => { t.title = titleEl.textContent.trim(); store.write(d); };
+        el.querySelector('[data-act="edit"]').onclick = () => {
+          const newNotes = prompt('Edit notes:', t.notes||'');
+          if(newNotes!==null){ t.notes = newNotes; store.write(d); renderTasks(); }
+        };
+        el.querySelector('[data-act="dup"]').onclick = () => {
+          d.tasks.unshift({...t, id: crypto.randomUUID(), done:false, created: Date.now()});
+          store.write(d); renderTasks(); logActivity(`Duplicated task: “${t.title}”`);
+        };
+        el.querySelector('[data-act="del"]').onclick = () => {
+          if(confirm('Delete this task?')){ d.tasks = d.tasks.filter(x=>x.id!==t.id); store.write(d); renderTasks(); logActivity(`Deleted task: “${t.title}”`); }
+        };
+        taskList.appendChild(el);
+      });
+
+      updateKPIs();
+    }
+
+    $('#filterStatus').onchange = renderTasks;
+    $('#sortBy').onchange = renderTasks;
+    $('#searchTask').oninput = renderTasks;
+
+    // ---- Mood Logic ----
+    const moods = [
+      {score:1, emoji:'😞', label:'Very low'},
+      {score:2, emoji:'🙁', label:'Low'},
+      {score:3, emoji:'😐', label:'Neutral'},
+      {score:4, emoji:'🙂', label:'Good'},
+      {score:5, emoji:'🤩', label:'Great'},
+    ];
+
+    function buildMoodPicker(){
+      const box = $('#moodPicker'); box.innerHTML='';
+      moods.forEach(m=>{
+        const b = document.createElement('button');
+        b.className='mood-btn'; b.textContent=m.emoji; b.title=`${m.label} (${m.score})`;
+        b.onclick=()=>{
+          $$('.mood-btn', box).forEach(x=>x.classList.remove('active'));
+          b.classList.add('active'); b.dataset.score=m.score;
+        };
+        box.appendChild(b);
+      });
+    }
+
+    function renderMoodHistory(){
+      const d = store.read();
+      const list = $('#moodHistory'); list.innerHTML='';
+      const arr = [...d.moods].sort((a,b)=>b.date.localeCompare(a.date));
+      arr.forEach(m=>{
+        const el = document.createElement('div');
+        el.className='item';
+        el.innerHTML = `<div><b>${m.emoji}</b> <span class="muted">${m.label}</span> — ${m.date}${m.notes? ` • ${escapeHtml(m.notes)}`:''}</div>
+                        <div class="row"><button class="btn ghost" data-act="edit">✏️</button><button class="btn danger" data-act="del">🗑</button></div>`;
+        el.querySelector('[data-act="edit"]').onclick = () => {
+          const newScore = +prompt('New mood (1-5):', m.score) || m.score;
+          const newNotes = prompt('Notes:', m.notes||'');
+          m.score = Math.min(5, Math.max(1, newScore));
+          m.emoji = moods.find(x=>x.score===m.score).emoji;
+          m.label = moods.find(x=>x.score===m.score).label;
+          m.notes = newNotes ?? m.notes; store.write(d); renderMoodHistory(); updateKPIs();
+        };
+        el.querySelector('[data-act="del"]').onclick = () => {
+          if(confirm('Delete mood entry?')){ d.moods = d.moods.filter(x=>x.id!==m.id); store.write(d); renderMoodHistory(); updateKPIs(); }
+        };
+        list.appendChild(el);
+      });
+    }
+
+    $('#saveMood').onclick = () => {
+      const date = $('#moodDate').value || todayStr();
+      const picked = $('#moodPicker .active');
+      if(!picked){ alert('Pick a mood'); return; }
+      const score = +picked.dataset.score;
+      const moodDef = moods.find(m=>m.score===score);
+      const notes = $('#moodNotes').value.trim();
+      const d = store.read();
+      const existing = d.moods.find(m=>m.date===date);
+      const payload = { id: existing?.id || crypto.randomUUID(), date, score, emoji: moodDef.emoji, label: moodDef.label, notes };
+      if(existing){ Object.assign(existing, payload); logActivity(`Updated mood for ${date}`); }
+      else { d.moods.push(payload); logActivity(`Saved mood for ${date}`); }
+      store.write(d);
+      $('#moodNotes').value='';
+      renderMoodHistory(); updateKPIs();
+    };
+
+    // ---- Diary Logic ----
+    function renderEntries(){
+      const d = store.read();
+      const q = $('#searchDiary').value.toLowerCase();
+      const list = $('#entryList'); list.innerHTML='';
+      const arr = [...d.entries]
+        .filter(e => e.title.toLowerCase().includes(q) || e.body.toLowerCase().includes(q))
+        .sort((a,b)=> b.date.localeCompare(a.date) || b.created - a.created);
+
+      arr.forEach(e => {
+        const el = document.createElement('div');
+        el.className='entry';
+        const moodBadge = d.moods.find(m=>m.date===e.date);
+        el.innerHTML = `
+          <h4 contenteditable="true">${escapeHtml(e.title)}</h4>
+          <div class="meta">${e.date}${moodBadge? ` • Mood: ${moodBadge.emoji} ${moodBadge.label}`:''}</div>
+          <p contenteditable="true" style="white-space:pre-wrap; margin:8px 0 0">${escapeHtml(e.body)}</p>
+          <div class="row" style="margin-top:10px">
+            <button class="btn ghost" data-act="save">💾 Save</button>
+            <button class="btn danger" data-act="del">🗑 Delete</button>
+          </div>`;
+        const [titleEl, bodyEl] = [el.querySelector('h4'), el.querySelector('p')];
+        el.querySelector('[data-act="save"]').onclick = () => {
+          e.title = titleEl.textContent.trim();
+          e.body = bodyEl.textContent.trim();
+          store.write(d); logActivity(`Updated entry: “${e.title || 'Untitled'}”`);
+        };
+        el.querySelector('[data-act="del"]').onclick = () => {
+          if(confirm('Delete this entry?')){ d.entries = d.entries.filter(x=>x.id!==e.id); store.write(d); renderEntries(); logActivity('Deleted a diary entry'); }
+        };
+        list.appendChild(el);
+      });
+      updateKPIs();
+    }
+
+    $('#saveEntry').onclick = () => {
+      const date = $('#entryDate').value || todayStr();
+      const title = $('#entryTitle').value.trim() || 'Untitled';
+      const body = $('#entryBody').value.trim();
+      const d = store.read();
+      d.entries.unshift({ id: crypto.randomUUID(), date, title, body, created: Date.now() });
+      store.write(d);
+      $('#entryTitle').value=''; $('#entryBody').value='';
+      renderEntries(); logActivity(`Added diary entry for ${date}: “${title}”`);
+    };
+    $('#searchDiary').oninput = renderEntries;
+
+    // Export / Import
+    $('#exportAll').onclick = () => {
+      const blob = new Blob([JSON.stringify(store.read(), null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement('a'), { href:url, download:`tmd_export_${todayStr()}.json` });
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    };
+    $('#importFile').addEventListener('change', (e)=>{
+      const file = e.target.files[0]; if(!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { try{ const data = JSON.parse(reader.result); store.write(data); initAll(); alert('Import complete!'); }catch{ alert('Invalid file.'); } };
+      reader.readAsText(file);
+    });
+
+    // ---- Overview ----
+    function updateKPIs(){
+      const d = store.read();
+      const active = d.tasks.filter(t=>!t.done).length;
+      const done = d.tasks.filter(t=>t.done).length;
+      $('#kpiActive').textContent = active;
+      $('#kpiDone').textContent = done;
+      const last7 = d.moods.filter(m => Date.now() - new Date(m.date).getTime() <= 7*24*3600*1000);
+      const avg = last7.length? (last7.reduce((s,m)=>s+m.score,0)/last7.length).toFixed(2) : '–';
+      $('#kpiMood').textContent = avg;
+      $('#kpiToday').textContent = new Date().toDateString();
+    }
+
+    function renderOverview(){
+      updateKPIs();
+      const d = store.read();
+      const ul = $('#recentActivity'); ul.innerHTML='';
+      d.activity.slice(0,12).forEach(a=>{
+        const li = document.createElement('li');
+        li.textContent = `${new Date(a.ts).toLocaleString()} — ${a.text}`;
+        ul.appendChild(li);
+      })
+    }
+
+    // ---- Clear All ----
+    $('#clearAll').onclick = () => {
+      if(confirm('This will erase ALL tasks, moods, and diary entries. Continue?')){
+        localStorage.removeItem('tmd_data'); initAll(); alert('All data cleared.');
+      }
+    };
+
+    // ---- Helpers ----
+    function escapeHtml(str=''){
+      return str.replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+    }
+
+    function initAll(){
+      // seed defaults
+      const d = store.read();
+      if(!d._seeded){
+        d._seeded = true;
+        d.tasks = [];
+        d.moods = [];
+        d.entries = [];
+        store.write(d);
+      }
+      // default dates
+      $('#taskDue').value = '';
+      $('#moodDate').value = todayStr();
+      $('#entryDate').value = todayStr();
+      // UI builders
+      buildMoodPicker();
+      renderTasks();
+      renderMoodHistory();
+      renderEntries();
+      renderOverview();
+    }
+
+    initAll();
+  </script>
+</body>
+</html>
